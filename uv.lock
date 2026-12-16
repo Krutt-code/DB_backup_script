@@ -1,0 +1,41 @@
+version = 1
+revision = 3
+requires-python = ">=3.14"
+
+[manifest]
+members = [
+    "core-utils",
+    "sending-app",
+    "yadisk-utils",
+]
+
+[[package]]
+name = "core-utils"
+version = "0.1.0"
+source = { editable = "packages/core-utils" }
+
+[[package]]
+name = "sending-app"
+version = "0.1.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "core-utils" },
+    { name = "yadisk-utils" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "core-utils", editable = "packages/core-utils" },
+    { name = "yadisk-utils", editable = "packages/yadisk-utils" },
+]
+
+[[package]]
+name = "yadisk-utils"
+version = "0.1.0"
+source = { editable = "packages/yadisk-utils" }
+dependencies = [
+    { name = "core-utils" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "core-utils", editable = "packages/core-utils" }]

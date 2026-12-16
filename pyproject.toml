@@ -1,0 +1,20 @@
+[project]
+name = "sending-app"
+version = "0.1.0"
+description = ""
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "core-utils",
+    "yadisk-utils",
+]
+
+[tool.uv.workspace]
+members = [
+    "packages/yadisk-utils",
+    "packages/core-utils",
+]
+
+[tool.uv.sources]
+yadisk-utils = { workspace = true }
+core-utils = { workspace = true }
