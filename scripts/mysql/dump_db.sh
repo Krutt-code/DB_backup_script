@@ -2,16 +2,6 @@
 
 set -euo pipefail
 
-echo "=== DEBUG ==="
-echo "USER=$(id -un) UID=$(id -u)"
-echo "PATH=$PATH"
-echo "DOCKER_HOST=${DOCKER_HOST:-<не задан>}"
-echo "DOCKER_CONTEXT=${DOCKER_CONTEXT:-<не задан>}"
-command -v docker || echo "docker НЕ найден в PATH"
-ls -l /var/run/docker.sock 2>&1 || true
-docker ps --format '{{.Names}}' 2>&1 || echo "docker ps вернул ошибку"
-echo "============="
-
 # ---------- Значения по умолчанию ----------
 CONTAINER_NAME="mariadb"
 DB_HOST="127.0.0.1"
@@ -191,8 +181,6 @@ mkdir -p "${BACKUP_DIR}"
 
 # ---------- ПРОВЕРКА КОНТЕЙНЕРА ----------
 if [[ "$USE_DOCKER_EXEC" == "true" ]]; then
-    echo "DEBUG: CONTAINER_NAME='${CONTAINER_NAME}'"
-    docker ps --format '{{.Names}}'
     if ! docker inspect -f '{{.State.Running}}' "${CONTAINER_NAME}" 2>/dev/null | grep -qx 'true'; then
         echo "ОШИБКА: контейнер '${CONTAINER_NAME}' не запущен!" >&2
         exit 1
