@@ -1,6 +1,7 @@
 #!/bin/bash
 
 set -euo pipefail
+shopt -s extglob
 
 # ---------- Значения по умолчанию ----------
 CONTAINER_NAME="mariadb"
@@ -21,7 +22,9 @@ usage() {
 Использование: $(basename "$0") [ОПЦИИ]
 
 Опции:
-  --env PATH            Путь до .env файла с параметрами
+  --env PATH            Путь до .env файла (можно указывать несколько раз;
+                        загружаются в порядке указания, каждый следующий
+                        перекрывает предыдущий)
   --container NAME      Имя docker-контейнера (по умолчанию: ${CONTAINER_NAME})
   --host HOST           Хост БД (по умолчанию: ${DB_HOST})
   --port PORT           Порт БД на хосте (по умолчанию: ${DB_PORT})
@@ -33,6 +36,11 @@ usage() {
   --retention DAYS      Хранить дампы N дней (по умолчанию: ${RETENTION_DAYS})
   --docker-exec         Использовать docker exec (mysqldump внутри контейнера)
   -h, --help            Показать эту справку
+
+Приоритет значений (от меньшего к большему):
+  1. Значения по умолчанию в скрипте
+  2. .env файлы (в порядке указания --env)
+  3. Аргументы командной строки
 
 Примеры:
   $(basename "$0") --container mariadb --port 33006 -u root -p secret -d mydb
@@ -51,9 +59,11 @@ usage() {
   USE_DOCKER_EXEC=false
 EOF
 }
+# Ключи, заданные через CLI — .env их не перезаписывает
+declare -A CLI_KEYS=()
 
-# Переменные, пришедшие из CLI (чтобы .env их не перезаписывал)
-CLI_ARGS_SET=()
+# Список .env файлов в порядке указания
+ENV_FILES=()
 
 load_env_file() {
     local file="$1"
@@ -61,92 +71,65 @@ load_env_file() {
         echo "ОШИБКА: .env файл не найден: $file" >&2
         exit 1
     fi
-    # Читаем построчно, игнорируя комментарии и пустые строки
+
+    local lineno=0
     while IFS='=' read -r key value || [[ -n "$key" ]]; do
+        lineno=$((lineno + 1))
         # пропускаем пустые строки и комментарии
         [[ -z "$key" || "$key" =~ ^[[:space:]]*# ]] && continue
         # убираем пробелы вокруг ключа
         key="$(echo "$key" | xargs)"
-        # убираем кавычки вокруг значения
-        value="${value%\"}"; value="${value#\"}"
-        value="${value%\'}"; value="${value#\'}"
+        # убираем пробелы в начале значения и кавычки
+        value="${value#"${value%%[![:space:]]*}"}"
+        if [[ "$value" =~ ^\".*\"$ ]]; then
+            value="${value:1:${#value}-2}"
+        elif [[ "$value" =~ ^\'.*\'$ ]]; then
+            value="${value:1:${#value}-2}"
+        fi
 
-        # не перезаписываем значения, заданные через CLI
-        if [[ " ${CLI_ARGS_SET[*]:-} " == *" $key "* ]]; then
+        # CLI имеет наивысший приоритет
+        if [[ -n "${CLI_KEYS[$key]:-}" ]]; then
             continue
         fi
 
         case "$key" in
-            CONTAINER_NAME) CONTAINER_NAME="$value" ;;
-            DB_HOST)  DB_HOST="$value" ;;
-            DB_PORT)  DB_PORT="$value" ;;
-            DB_USER)  DB_USER="$value" ;;
-            DB_PASS)  DB_PASS="$value" ;;
-            DB_NAME)  DB_NAME="$value" ;;
-            MYSQL_HOST) DB_HOST="$value" ;;
-            MYSQL_PORT) DB_PORT="$value" ;;
-            MYSQL_USER) DB_USER="$value" ;;
-            MYSQL_PASS) DB_PASS="$value" ;;
-            MYSQL_PASSWORD) DB_PASS="$value" ;;
-            MYSQL_NAME) DB_NAME="$value" ;;
-            BACKUP_DIR) BACKUP_DIR="$value" ;;
-            RETENTION_DAYS) RETENTION_DAYS="$value" ;;
-            USE_DOCKER_EXEC)  USE_DOCKER_EXEC="$value" ;;
+            CONTAINER_NAME)                       CONTAINER_NAME="$value" ;;
+            @(DB|MYSQL|MARIADB)_HOST)             DB_HOST="$value" ;;
+            @(DB|MYSQL|MARIADB)_PORT)             DB_PORT="$value" ;;
+            @(DB|MYSQL|MARIADB)_USER)             DB_USER="$value" ;;
+            @(DB|MYSQL|MARIADB)_@(PASS|PASSWORD)) DB_PASS="$value" ;;
+            @(DB|MYSQL|MARIADB)_@(NAME|DATABASE)) DB_NAME="$value" ;;
+            BACKUP_DIR)                           BACKUP_DIR="$value" ;;
+            RETENTION_DAYS)                       RETENTION_DAYS="$value" ;;
+            USE_DOCKER_EXEC)                      USE_DOCKER_EXEC="$value" ;;
             *) ;;
         esac
     done < "$file"
 }
 
-# Первый проход — ищем только --env и собираем остальные аргументы
-# Сначала парсим всё в массив, чтобы .env применился до проверки обязательных
-# параметров, но CLI имеет приоритет.
+# ---------- ПЕРВЫЙ ПРОХОД: собираем --env и остальные аргументы ----------
+# Это нужно, чтобы:
+#   a) загрузить .env до разбора CLI (но CLI всё равно имеет приоритет)
+#   b) явно зафиксировать, какие ключи заданы через CLI
 TMP_ARGS=()
-ENV_FILE=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --env)
             [[ -z "${2:-}" ]] && { echo "ОШИБКА: --env требует путь" >&2; exit 1; }
-            ENV_FILE="$2"
+            ENV_FILES+=("$2")
             shift 2
             ;;
-        *)
-            TMP_ARGS+=("$1")
-            shift
-            ;;
-    esac
-done
-
-# Загружаем .env (если задан) — значения станут дефолтами
-if [[ -n "$ENV_FILE" ]]; then
-    load_env_file "$ENV_FILE"
-fi
-
-# Второй проход — парсим остальные CLI аргументы (они перекрывают .env)
-set -- "${TMP_ARGS[@]}"
-while [[ $# -gt 0 ]]; do
-    case "$1" in
-        --container)
-            CONTAINER_NAME="$2"; CLI_ARGS_SET+=("CONTAINER_NAME"); shift 2 ;;
-        --host)
-            DB_HOST="$2"; CLI_ARGS_SET+=("DB_HOST"); shift 2 ;;
-        --port)
-            DB_PORT="$2"; CLI_ARGS_SET+=("DB_PORT"); shift 2 ;;
-        -u|--user)
-            DB_USER="$2"; CLI_ARGS_SET+=("DB_USER"); shift 2 ;;
-        -p|--password)
-            DB_PASS="$2"; CLI_ARGS_SET+=("DB_PASS"); shift 2 ;;
-        -d|--database)
-            DB_NAME="$2"; CLI_ARGS_SET+=("DB_NAME"); shift 2 ;;
-        --all-databases)
-            DUMP_MODE="all"; shift ;;
-        --backup-dir)
-            BACKUP_DIR="$2"; CLI_ARGS_SET+=("BACKUP_DIR"); shift 2 ;;
-        --retention)
-            RETENTION_DAYS="$2"; CLI_ARGS_SET+=("RETENTION_DAYS"); shift 2 ;;
-        --docker-exec)
-            USE_DOCKER_EXEC=true; shift ;;
-        -h|--help)
-            usage; exit 0 ;;
+        --container)   CLI_KEYS[CONTAINER_NAME]=1;  TMP_ARGS+=("$1" "$2"); shift 2 ;;
+        --host)        CLI_KEYS[DB_HOST]=1;         TMP_ARGS+=("$1" "$2"); shift 2 ;;
+        --port)        CLI_KEYS[DB_PORT]=1;         TMP_ARGS+=("$1" "$2"); shift 2 ;;
+        -u|--user)     CLI_KEYS[DB_USER]=1;         TMP_ARGS+=("$1" "$2"); shift 2 ;;
+        -p|--password) CLI_KEYS[DB_PASS]=1;         TMP_ARGS+=("$1" "$2"); shift 2 ;;
+        -d|--database) CLI_KEYS[DB_NAME]=1;         TMP_ARGS+=("$1" "$2"); shift 2 ;;
+        --backup-dir)  CLI_KEYS[BACKUP_DIR]=1;      TMP_ARGS+=("$1" "$2"); shift 2 ;;
+        --retention)   CLI_KEYS[RETENTION_DAYS]=1;  TMP_ARGS+=("$1" "$2"); shift 2 ;;
+        --docker-exec) CLI_KEYS[USE_DOCKER_EXEC]=1; TMP_ARGS+=("$1");        shift   ;;
+        --all-databases)                            TMP_ARGS+=("$1");        shift   ;;
+        -h|--help)     usage; exit 0 ;;
         *)
             echo "ОШИБКА: неизвестный аргумент: $1" >&2
             echo "Запустите с --help для справки." >&2
@@ -155,9 +138,31 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+# ---------- ЗАГРУЗКА .env ФАЙЛОВ В ПОРЯДКЕ УКАЗАНИЯ ----------
+for f in "${ENV_FILES[@]}"; do
+    load_env_file "$f"
+done
+
+# ---------- ВТОРОЙ ПРОХОД: применяем CLI-аргументы ----------
+set -- "${TMP_ARGS[@]}"
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --container)     CONTAINER_NAME="$2";  shift 2 ;;
+        --host)          DB_HOST="$2";         shift 2 ;;
+        --port)          DB_PORT="$2";         shift 2 ;;
+        -u|--user)       DB_USER="$2";         shift 2 ;;
+        -p|--password)   DB_PASS="$2";         shift 2 ;;
+        -d|--database)   DB_NAME="$2";         shift 2 ;;
+        --backup-dir)    BACKUP_DIR="$2";      shift 2 ;;
+        --retention)     RETENTION_DAYS="$2";  shift 2 ;;
+        --docker-exec)   USE_DOCKER_EXEC=true; shift   ;;
+        --all-databases) DUMP_MODE="all";      shift   ;;
+    esac
+done
+
 # ---------- ВАЛИДАЦИЯ ----------
 if [[ -z "$DB_PASS" ]]; then
-    echo "ОШИБКА: не задан пароль (--password или DB_PASS в .env)" >&2
+    echo "ОШИБКА: не задан пароль (--password / DB_PASS в .env)" >&2
     exit 1
 fi
 
@@ -176,8 +181,11 @@ else
     TARGET_DB="${DB_NAME}"
 fi
 
-FILEPATH="${BACKUP_DIR}/${FILENAME}"
-mkdir -p "${BACKUP_DIR}"
+BACKUP_DIR="${BACKUP_DIR/#\~/$HOME}"
+ABS_BACKUP_DIR=$(realpath -m "$BACKUP_DIR")
+
+FILEPATH="${ABS_BACKUP_DIR}/${FILENAME}"
+mkdir -p "${ABS_BACKUP_DIR}"
 
 # ---------- ПРОВЕРКА КОНТЕЙНЕРА ----------
 if [[ "$USE_DOCKER_EXEC" == "true" ]]; then
@@ -227,7 +235,7 @@ echo "[$(date '+%F %T')] Дамп сохранён: ${FILEPATH} ($(du -h "${FILE
 
 # ---------- РОТАЦИЯ ----------
 if [[ "${RETENTION_DAYS}" =~ ^[0-9]+$ ]] && [[ "${RETENTION_DAYS}" -gt 0 ]]; then
-    find "${BACKUP_DIR}" -type f -name "*.sql.gz" -mtime +"${RETENTION_DAYS}" -delete
+    find "${ABS_BACKUP_DIR}" -type f -name "*.sql.gz" -mtime +"${RETENTION_DAYS}" -delete
     echo "[$(date '+%F %T')] Удалены дампы старше ${RETENTION_DAYS} дн."
 fi
 
