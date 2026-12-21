@@ -18,3 +18,38 @@ members = [
 [tool.uv.sources]
 yadisk-utils = { workspace = true }
 core-utils = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4.7.0",
+    "pyinstaller>=6.22.3",
+    "ruff>=0.17.8",
+]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 79
+
+[tool.ruff.lint]
+select = [
+    "E", # Pycodestyle ошибки
+    "F", # Pyflakes (ошибки в коде, неиспользуемые переменные)
+    "I", # Isort (сортировка импортов)
+    "B", # Flake8-bugbear (поиск багов и ловушек)
+    "UP", # Pyupgrade (обновление синтаксиса до target-version)
+    "S",
+    "C90"
+]
+ignore = [
+    "E501",
+    "S311",
+    "S110",
+    "S112",
+    "S603",
+    "C901"
+]
+
+[tool.ruff.format]
+# Настройки встроенного форматтера
+quote-style = "double"
+indent-style = "space"
