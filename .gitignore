@@ -170,3 +170,5 @@ cython_debug/
 
 .idea/
 
+# Проектные
+./tests/*/log
