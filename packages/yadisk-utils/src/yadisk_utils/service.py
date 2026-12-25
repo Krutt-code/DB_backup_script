@@ -13,11 +13,9 @@ class YadiskService(BaseDumpService[YadiskSettings]):
     def __init__(
         self,
         settings: YadiskAppSettings,
-        service_settings: YadiskSettings | None = None,
+        service_settings: YadiskSettings,
         base_remote_dir: Path | str | None = None,
     ) -> None:
-        # если service_settings не передали — берём из общих
-        service_settings = service_settings or settings.yadisk
         super().__init__(
             settings=settings,
             service_settings=service_settings,

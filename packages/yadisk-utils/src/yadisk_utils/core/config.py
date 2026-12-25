@@ -1,13 +1,21 @@
 from pathlib import Path
 
 from core_utils.core.base_config import BaseSettings
+from core_utils.core.cli_meta import cli_field
 from pydantic import BaseModel as PBM
 from pydantic import SecretStr, field_validator
 
 
 class YadiskSettings(PBM):
-    base_remote_dir: Path = Path("/")
-    y_client_token: SecretStr
+    base_remote_dir: Path = cli_field(
+        default=Path("/"),
+        description="Базовая удалённая директория на Яндекс.Диске",
+    )
+    y_client_token: SecretStr = cli_field(
+        ...,  # обязательное
+        description="OAuth-токен Яндекс.Диска",
+        secret=True,
+    )
 
     @field_validator("base_remote_dir", mode="before")
     @classmethod
