@@ -3,11 +3,9 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel as PBM
-from pydantic import Field, PrivateAttr
+from pydantic import Field
 from pydantic_settings import BaseSettings as PBS
 from pydantic_settings import SettingsConfigDict
-
-from core_utils.core.paths import PathsConfig
 
 
 class DBDataSchema(PBM):
@@ -15,7 +13,7 @@ class DBDataSchema(PBM):
     db_name: str
 
     @property
-    def dump_path(self):
+    def dump_path(self) -> Path:
         tz = ZoneInfo("Europe/Moscow")
         now = datetime.now(tz=tz)
         return Path(
@@ -24,12 +22,9 @@ class DBDataSchema(PBM):
 
 
 class BaseSettings(PBS):
-    _paths: PathsConfig = PrivateAttr(default_factory=PathsConfig)
-    db_data: DBDataSchema = Field(default_factory=DBDataSchema)
+    """Базовые настройки, общие для всех сервисов."""
 
-    @property
-    def paths(self) -> PathsConfig:
-        return self._paths
+    db_data: DBDataSchema = Field(default_factory=DBDataSchema)
 
     model_config = SettingsConfigDict(
         extra="ignore",

@@ -1,24 +1,39 @@
 from abc import ABC, abstractmethod
 from pathlib import Path
+from typing import ClassVar, Generic, TypeVar
+
+from pydantic import BaseModel as PBM
 
 from core_utils.core.base_config import BaseSettings
 from core_utils.core.logger import get_class_logger
 from core_utils.core.paths import PathsConfig
 
+ServiceSettingsT = TypeVar("ServiceSettingsT", bound=PBM)
 
-class BaseDumpService(ABC):
+
+class BaseDumpService(ABC, Generic[ServiceSettingsT]):
+    """Базовый сервис загрузки дампа.
+
+    Каждый наследник обязан объявить Settings - pydantic-модель
+    своих специфичных настроек. Общие настройки приходят через
+    `BaseSettings`.
+    """
+
+    Settings: ClassVar[type[PBM]]  # переопределяется в наследниках
+
     def __init__(
         self,
         settings: BaseSettings,
+        service_settings: ServiceSettingsT,
         base_remote_dir: Path | str | None = None,
-    ):
+    ) -> None:
         self.settings = settings
+        self.service_settings = service_settings
         self.base_remote_dir = (
             self._file_path_normalize(base_remote_dir)
             if base_remote_dir
             else Path("/")
         )
-
         self.logger = get_class_logger(self)
 
     @staticmethod
@@ -39,7 +54,7 @@ class BaseDumpService(ABC):
     def _remote_rename(self, old_remote_path: Path, new_name: str) -> bool: ...
 
     def remote_rename(
-        self, old_remote_path: Path, new_name: str, /, exists_ok: bool = True
+        self, old_remote_path: Path, new_name: str, *, exists_ok: bool = True
     ) -> Path | None:
         if not self.remote_exists(old_remote_path) and not exists_ok:
             raise ValueError(
