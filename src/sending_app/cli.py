@@ -3,7 +3,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from sending_app.core.cli_settings import add_service_subparser
+from sending_app.core.cli_settings import add_common_args, add_service_args
+from sending_app.core.config import AppSettings
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -36,16 +37,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="Обновлять ли директорию NewestDump",
     )
 
-    subparsers = parser.add_subparsers(
-        dest="services",
-        required=True,
-        title="сервисы",
-        description="Какие сервисы использовать. Флаги внутри — переопределения настроек.",
+    from sending_app.main_dump_service import MainDumpService
+
+    add_common_args(
+        parser,
+        AppSettings,
+        exclude=set(MainDumpService._services),
+        group_title="общие настройки",
     )
 
-    from main_dump_service import MainDumpService
-
     for name, service_cls in MainDumpService._services.items():
-        add_service_subparser(subparsers, name, service_cls.Settings)
+        add_service_args(parser, name, service_cls.Settings)
 
     return parser

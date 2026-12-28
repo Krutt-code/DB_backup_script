@@ -3,14 +3,17 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel as PBM
-from pydantic import Field
 from pydantic_settings import BaseSettings as PBS
 from pydantic_settings import SettingsConfigDict
 
+from core_utils.core.cli_meta import cli_field
+
 
 class DBDataSchema(PBM):
-    dbms_name: str
-    db_name: str
+    dbms_name: str = cli_field(
+        ..., description="Имя СУБД (postgres, mysql, ...)"
+    )
+    db_name: str = cli_field(..., description="Имя базы данных")
 
     @property
     def dump_path(self) -> Path:
@@ -24,7 +27,7 @@ class DBDataSchema(PBM):
 class BaseSettings(PBS):
     """Базовые настройки, общие для всех сервисов."""
 
-    db_data: DBDataSchema = Field(default_factory=DBDataSchema)
+    db_data: DBDataSchema | None = None
 
     model_config = SettingsConfigDict(
         extra="ignore",

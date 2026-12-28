@@ -536,7 +536,7 @@ wheels = [
 [[package]]
 name = "sending-app"
 version = "0.1.0"
-source = { virtual = "." }
+source = { editable = "." }
 dependencies = [
     { name = "core-utils" },
     { name = "pydantic-core" },

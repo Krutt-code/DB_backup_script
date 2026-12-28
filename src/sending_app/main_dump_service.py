@@ -23,6 +23,13 @@ class MainDumpService:
 
         self.settings = settings or AppSettings()
 
+        if self.settings.db_data is None:
+            raise RuntimeError(
+                "Не заданы общие настройки db_data. "
+                "Укажите APP_DB_DATA__DBMS_NAME / APP_DB_DATA__DB_NAME "
+                "или --db_data__dbms_name / --db_data__db_name."
+            )
+
     def run_upload(
         self, local_dump_file_path: Path | str, newest_dump: bool = True
     ) -> None:

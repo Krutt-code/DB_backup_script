@@ -173,3 +173,5 @@ cython_debug/
 # Проектные
 tests/*/log
 tests/test.py
+
+*.lock

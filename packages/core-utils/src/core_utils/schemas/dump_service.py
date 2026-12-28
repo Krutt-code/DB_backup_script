@@ -76,14 +76,17 @@ class BaseDumpService(ABC, Generic[ServiceSettingsT]):
     def _upload(
         self, local_dump_file_path: Path, remote_file_path: Path
     ) -> None:
-        self.remote_mkdir(remote_file_path.parent)
+        dirs = list(remote_file_path.parents)[:-1]
+        dirs.reverse()
+        for d in dirs:
+            self.remote_mkdir(d)
         i = 1
         while self.remote_exists(remote_file_path):
             file_name = remote_file_path.name
             name = file_name.split(".")[0]
             suffix = file_name[file_name.index(".") :]
 
-            new_name = f"{name}_{i}{suffix}"
+            new_name = f"{name}_{i}{suffix}" if name else f"{i}{suffix}"
             remote_file_path = remote_file_path.with_name(new_name)
 
             i += 1
