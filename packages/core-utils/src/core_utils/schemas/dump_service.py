@@ -108,13 +108,19 @@ class BaseDumpService(ABC, Generic[ServiceSettingsT]):
         remote_dump_file_path = remote_dump_dir_path / file_name
 
         if newest_dump:
+            self.logger.info("Заменяем новейший дамп...")
             old_newest_remote_dir_path = self.remote_rename(
                 newest_remote_dir_path, "Old_NewestDump"
             )
             self._upload(local_dump_file_path, newest_remote_file_path)
             if old_newest_remote_dir_path:
                 self.remote_rm(old_newest_remote_dir_path)
+            self.logger.info(
+                f"Новейший дамп загружен в {newest_remote_file_path}!"
+            )
 
+        self.logger.info("Начинаем загружать резервный дамп...")
         self._upload(local_dump_file_path, remote_dump_file_path)
+        self.logger.info("Резервный дамп загружен!")
 
         return True

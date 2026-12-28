@@ -33,11 +33,13 @@ class MainDumpService:
     def run_upload(
         self, local_dump_file_path: Path | str, newest_dump: bool = True
     ) -> None:
+        self.logger.info("Начинаем загрузку дампа в сервисы...")
         for name in self.services:
             service_cls = self._services.get(name)
             if service_cls is None:
-                self.logger.warning("Unknown service: %s", name)
+                self.logger.warning("Неизвестный сервис: %s", name)
                 continue
+            self.logger.info(f"Загружаем дамп в сервис {name}")
 
             # Собираем service_settings из общего settings по имени секции
             service_settings = getattr(self.settings, name, None)
@@ -54,3 +56,4 @@ class MainDumpService:
                 local_dump_file_path=local_dump_file_path,
                 newest_dump=newest_dump,
             )
+        self.logger.info("Загрузка в все сервисы завершена!")
