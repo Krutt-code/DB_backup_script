@@ -16,6 +16,14 @@ ENV_FILE=""
 USE_DOCKER_EXEC=false
 DUMP_MODE="db"        # db | all
 
+# ---------- ЛОГИРОВАНИЕ (в stderr) ----------
+log() {
+    echo "[$(date '+%F %T')] $*" >&2
+}
+err() {
+    echo "[$(date '+%F %T')] ОШИБКА: $*" >&2
+}
+
 # ---------- Парсинг аргументов ----------
 usage() {
     cat <<EOF
@@ -68,7 +76,7 @@ ENV_FILES=()
 load_env_file() {
     local file="$1"
     if [[ ! -f "$file" ]]; then
-        echo "ОШИБКА: .env файл не найден: $file" >&2
+        err "ОШИБКА: .env файл не найден: $file"
         exit 1
     fi
 
@@ -115,7 +123,7 @@ TMP_ARGS=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --env)
-            [[ -z "${2:-}" ]] && { echo "ОШИБКА: --env требует путь" >&2; exit 1; }
+            [[ -z "${2:-}" ]] && { err "ОШИБКА: --env требует путь"; exit 1; }
             ENV_FILES+=("$2")
             shift 2
             ;;
@@ -131,8 +139,7 @@ while [[ $# -gt 0 ]]; do
         --all-databases)                            TMP_ARGS+=("$1");        shift   ;;
         -h|--help)     usage; exit 0 ;;
         *)
-            echo "ОШИБКА: неизвестный аргумент: $1" >&2
-            echo "Запустите с --help для справки." >&2
+            err "неизвестный аргумент: $1 (см. --help)"
             exit 1
             ;;
     esac
@@ -162,12 +169,12 @@ done
 
 # ---------- ВАЛИДАЦИЯ ----------
 if [[ -z "$DB_PASS" ]]; then
-    echo "ОШИБКА: не задан пароль (--password / DB_PASS в .env)" >&2
+    err "не задан пароль (--password / DB_PASS в .env)"
     exit 1
 fi
 
 if [[ "$DUMP_MODE" == "db" && -z "$DB_NAME" ]]; then
-    echo "ОШИБКА: не задано имя базы (--database / DB_NAME) или --all-databases" >&2
+    err "не задано имя базы (--database / DB_NAME) или --all-databases"
     exit 1
 fi
 
@@ -190,13 +197,13 @@ mkdir -p "${ABS_BACKUP_DIR}"
 # ---------- ПРОВЕРКА КОНТЕЙНЕРА ----------
 if [[ "$USE_DOCKER_EXEC" == "true" ]]; then
     if ! docker inspect -f '{{.State.Running}}' "${CONTAINER_NAME}" 2>/dev/null | grep -qx 'true'; then
-        echo "ОШИБКА: контейнер '${CONTAINER_NAME}' не запущен!" >&2
+        err "контейнер '${CONTAINER_NAME}' не запущен!"
         exit 1
     fi
 fi
 
 # ---------- ДАМП ----------
-echo "[$(date '+%F %T')] Начало дампа: ${TARGET_DB}"
+log "Начало дампа: ${TARGET_DB}"
 
 DUMP_OPTS=(
     --single-transaction
@@ -227,16 +234,18 @@ fi
 
 # Проверка целостности архива
 if ! gzip -t "${FILEPATH}" 2>/dev/null; then
-    echo "ОШИБКА: архив повреждён: ${FILEPATH}" >&2
+    err "архив повреждён: ${FILEPATH}"
     exit 1
 fi
 
-echo "[$(date '+%F %T')] Дамп сохранён: ${FILEPATH} ($(du -h "${FILEPATH}" | cut -f1))"
+log "Дамп сохранён: ${FILEPATH} ($(du -h "${FILEPATH}" | cut -f1))"
 
 # ---------- РОТАЦИЯ ----------
 if [[ "${RETENTION_DAYS}" =~ ^[0-9]+$ ]] && [[ "${RETENTION_DAYS}" -gt 0 ]]; then
     find "${ABS_BACKUP_DIR}" -type f -name "*.sql.gz" -mtime +"${RETENTION_DAYS}" -delete
-    echo "[$(date '+%F %T')] Удалены дампы старше ${RETENTION_DAYS} дн."
+    log "Удалены дампы старше ${RETENTION_DAYS} дн."
 fi
 
-echo "[$(date '+%F %T')] Готово."
+log "Готово."
+
+echo "$FILEPATH"
