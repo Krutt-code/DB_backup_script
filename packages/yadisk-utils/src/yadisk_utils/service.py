@@ -72,7 +72,7 @@ class YadiskService(BaseDumpService[YadiskSettings]):
             overwrite=True,
         )
         self.logger.info(
-            f"Файл {local_dump_file_path} на яндекс диск: {remote_file_path}"
+            f"Переносим файл {local_dump_file_path} на яндекс диск: {remote_file_path}"
         )
 
     def upload(
