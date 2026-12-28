@@ -11,9 +11,12 @@ from core_utils.core.cli_meta import cli_field
 
 class DBDataSchema(PBM):
     dbms_name: str = cli_field(
-        ..., description="Имя СУБД (postgres, mysql, ...)"
+        ...,
+        description="APP_DB_DATA__DBMS_NAME Имя СУБД (postgres, mysql, ...)",
     )
-    db_name: str = cli_field(..., description="Имя базы данных")
+    db_name: str = cli_field(
+        ..., description="APP_DB_DATA__DB_NAME Имя базы данных"
+    )
 
     @property
     def dump_path(self) -> Path:

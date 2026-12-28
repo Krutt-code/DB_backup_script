@@ -9,11 +9,11 @@ from pydantic import SecretStr, field_validator
 class YadiskSettings(PBM):
     base_remote_dir: Path = cli_field(
         default=Path("/"),
-        description="Базовая удалённая директория на Яндекс.Диске",
+        description="APP_YADISK__BASE_REMOTE_DIR Базовая удалённая директория на Яндекс.Диске",
     )
     y_client_token: SecretStr = cli_field(
         ...,  # обязательное
-        description="OAuth-токен Яндекс.Диска",
+        description="APP_YADISK__Y_CLIENT_TOKEN OAuth-токен Яндекс.Диска",
         secret=True,
     )
 
